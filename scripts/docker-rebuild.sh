@@ -19,7 +19,7 @@
 # Argument parsing (before sourcing _common.sh so --project-dir is available)
 # ---------------------------------------------------------------------------
 PROJECT_DIR=""
-SKIP_PRUNE=false
+SKIP_PRUNE=true
 SKIP_HEALTH_CHECK=false
 DRY_RUN=false
 
@@ -31,7 +31,7 @@ usage() {
     echo "                       (default: auto-detected from _common.sh)"
     echo "  --skip-prune         Skip dangling image prune after update"
     echo "  --skip-health-check  Skip the post-update health check"
-    echo "  --dry-run            Pull images but do not run 'up' or prune"
+    echo "  --dry-run            Validate configuration and print plan; make no changes"
     echo "  -h, --help           Show this help message"
 }
 
@@ -64,6 +64,21 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# A dry run returns before sourcing environment code, logging, locks or mutation.
+if [[ "$DRY_RUN" == "true" ]]; then
+    _dry_script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    _dry_root="${PROJECT_DIR:-$(dirname "$_dry_script_dir")}"
+    cd "$_dry_root" || exit 2
+    if ! docker compose config --quiet >/dev/null 2>&1; then
+        echo 'Dry run failed: Compose configuration could not be validated'; exit 2
+    fi
+    echo 'Dry run: configuration valid; would capture recovery inputs, pull, recreate and verify. Pruning disabled.'
+    exit 0
+fi
+# One updater per VM, including direct invocations.
+exec 8>/run/homelab-docker-rebuild.lock
+flock -n 8 || { echo 'Another VM rebuild is active'; exit 75; }
 
 # ---------------------------------------------------------------------------
 # Source _common.sh (provides log(), HELIOS_ROOT, LOG_FILE, set -euo pipefail)
@@ -130,7 +145,7 @@ EXIT_CODE=0
 ensure_external_networks() {
     log "Ensuring required external networks exist..."
 
-    local networks=("helios_proxy" "helios_console_agent_network")
+    local networks=("luminal_default")
 
     for net in "${networks[@]}"; do
         if ! docker network inspect "$net" &>/dev/null; then
@@ -321,87 +336,15 @@ recreate_services() {
 # Returns 0 if all healthy, 1 if any problems found.
 # ---------------------------------------------------------------------------
 health_check() {
-    local wait_seconds=15
-    log "Waiting ${wait_seconds}s for containers to stabilize..."
-    sleep "$wait_seconds"
-
-    log "Running post-update health check..."
-
-    local problems=0
-
-    # Check for containers in unhealthy state
-    local unhealthy
-    unhealthy=$(docker compose ps --format json 2>/dev/null \
-        | jq -r 'select(.Health == "unhealthy") | .Name' 2>/dev/null || true)
-
-    if [[ -n "$unhealthy" ]]; then
-        log "WARNING: Unhealthy containers detected:"
-        while IFS= read -r name; do
-            log "  - ${name} (unhealthy)"
-            ((problems++))
-        done <<< "$unhealthy"
-    fi
-
-    # Check for containers in restarting state
-    local restarting
-    restarting=$(docker compose ps --format json 2>/dev/null \
-        | jq -r 'select(.State == "restarting") | .Name' 2>/dev/null || true)
-
-    if [[ -n "$restarting" ]]; then
-        log "WARNING: Restarting containers detected:"
-        while IFS= read -r name; do
-            log "  - ${name} (restarting)"
-            ((problems++))
-        done <<< "$restarting"
-    fi
-
-    # Check for containers that exited unexpectedly (should be running).
-    # One-shot init containers (restart policy "no") are excluded — their exit is intentional.
-    local exited_names
-    exited_names=$(docker compose ps -a --format json 2>/dev/null \
-        | jq -r 'select(.State == "exited") | .Name' 2>/dev/null || true)
-
-    while IFS= read -r name; do
-        [[ -z "$name" ]] && continue
-        local policy
-        policy=$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$name" 2>/dev/null || true)
-        if [[ "$policy" == "unless-stopped" || "$policy" == "always" || "$policy" == "on-failure" ]]; then
-            log "WARNING: ${name} exited unexpectedly (restart policy: ${policy})"
-            ((problems++))
-        else
-            log "INFO: ${name} exited (one-shot init container — expected)"
-        fi
-    done <<< "$exited_names"
-
-    if [[ "$problems" -eq 0 ]]; then
-        log "Health check passed — all containers running"
-        return 0
-    else
-        log "Health check found ${problems} problem(s)"
-        return 1
-    fi
+    /usr/local/bin/homelab-docker-recovery.py health --project-dir "$EFFECTIVE_PROJECT_DIR" --timeout 90
 }
 
 # ---------------------------------------------------------------------------
-# prune_dangling — remove only dangling (untagged) images.
-# Specifically NOT using `docker image prune -a` which would remove cached
-# layers and base images not currently in use, making future pulls slower.
+# prune_dangling — retained as a compatibility entry point; no deletion.
+# Rollback images require an explicit later cleanup decision.
 # ---------------------------------------------------------------------------
 prune_dangling() {
-    log "Pruning dangling (untagged) images..."
-
-    local output
-    output=$(docker image prune -f 2>&1)
-    local rc=$?
-    echo "$output" | tee -a "$LOG_FILE"
-
-    if [[ $rc -eq 0 ]]; then
-        local reclaimed
-        reclaimed=$(echo "$output" | grep -oP 'Total reclaimed space: \K.*' || echo "0B")
-        log "Prune complete — reclaimed ${reclaimed}"
-    else
-        log "WARNING: Image prune failed (exit code ${rc})"
-    fi
+    log 'Automatic image pruning disabled; retain rollback images until explicit cleanup authorization'
 }
 
 # ---------------------------------------------------------------------------
@@ -561,6 +504,12 @@ cd "$EFFECTIVE_PROJECT_DIR" || {
     exit 2
 }
 
+# Preserve complete deployment inputs and actual image references before changes.
+if ! /usr/local/bin/homelab-docker-recovery.py capture --project-dir "$EFFECTIVE_PROJECT_DIR"; then
+    log 'FATAL: recovery capture or disk headroom check failed; update refused'
+    exit 2
+fi
+
 # Step 1: Ensure external networks
 ensure_external_networks
 
@@ -574,13 +523,6 @@ capture_status "BEFORE"
 if ! pull_images; then
     log "FATAL: Pull failed — no containers were touched. Aborting."
     exit 2
-fi
-
-# Step 4: Dry-run stops here
-if [[ "$DRY_RUN" == "true" ]]; then
-    log "Dry run — skipping service recreation and prune"
-    log "Images have been pulled. Run without --dry-run to apply."
-    exit 0
 fi
 
 # Step 4.5: Enforce secret file permissions before recreating containers
@@ -643,7 +585,7 @@ fi
 if [[ "$SKIP_PRUNE" != "true" ]] && [[ $EXIT_CODE -eq 0 ]]; then
     prune_dangling
 elif [[ "$SKIP_PRUNE" == "true" ]]; then
-    log "Prune skipped (--skip-prune)"
+    log "Prune disabled; rollback images retained"
 else
     log "Prune skipped — not pruning after partial failure"
 fi
@@ -653,7 +595,9 @@ log "Docker disk usage:"
 docker system df 2>&1 | tee -a "$LOG_FILE"
 
 # Final summary
-if [[ $EXIT_CODE -eq 0 ]]; then
+if [[ $EXIT_CODE -eq 0 ]] && [[ "$SKIP_HEALTH_CHECK" == "true" ]]; then
+    log "Rebuild complete — health verification skipped"
+elif [[ $EXIT_CODE -eq 0 ]]; then
     log "Rebuild complete — all services healthy"
 elif [[ $EXIT_CODE -eq 1 ]]; then
     log "Rebuild complete with warnings — exit code ${EXIT_CODE}"
