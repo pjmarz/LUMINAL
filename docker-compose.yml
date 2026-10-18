@@ -238,7 +238,7 @@ services:
   # Local LLM inference server with NVIDIA GPU acceleration
   # Hosts multiple LLM models: llama3.1:8b, gemma4:e4b, gpt-oss:20b
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.6@sha256:265409e1d931028a8f7d5a32bcbafddd7bffbc6cc629d77efe9560adf692a5e7
     container_name: ollama
     networks: [ 'luminal_default' ]
     restart: unless-stopped
