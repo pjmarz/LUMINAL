@@ -92,7 +92,7 @@ Midnight talks to a separate media stack ([HELIOS](https://github.com/pjmarz/HEL
 
 ## 🧠 AI Models
 
-Four models get pulled on first boot and cached on disk. Each does something different:
+On a fresh setup, the model helpers populate the Ollama volume one model at a time. The embedding model runs first so document retrieval can work even if a later chat-model download fails.
 
 - `qwen3.5:9b` (6.6 GB) — primary local chat model. Vision, tools, and thinking, with a 262K context window.
 - `gemma4:e4b` (9.6 GB on disk, ~3.2 GB active) — Midnight's base model and the fastest here at 75 tok/s. The nested architecture loads a small active slice rather than the whole file. Multimodal across vision and audio, with native tool use.
@@ -169,11 +169,24 @@ The real `env.sh` and `secrets/` directory live at `/etc/LUMINAL/`, symlinked in
 
 Every piece of persistent state (n8n workflows, Ollama model cache, Qdrant indices, chat history, HA config) lives in an external Docker named volume. Containers get torn down and recreated without losing anything. Upgrades stop feeling risky.
 
-### Non-destructive rebuild script
+### Updating a service on the Dev VM
 
-`scripts/docker-rebuild.sh` pulls new images first, then runs `docker compose up -d` so only the services whose images actually changed get recreated. Everything else keeps running. It also runs a health check that skips the one-shot Ollama pullers (they're supposed to exit), retries transient failures, and returns 0/1/2 exit codes so cron can alert properly. `--dry-run` shows what would change without touching anything.
+For routine maintenance, use the protected updater with one Compose service name. For example, to check Ollama on Dev:
 
-Every long-running service declares its own Docker `healthcheck` (Qdrant probes its port via `bash`/`/dev/tcp` since its image ships no HTTP client; the rest hit `/healthz`-style endpoints), and startup ordering is gated on `condition: service_healthy` instead of fixed sleeps. So the script's health check gets a true signal from the whole stack, and the model pullers wait for Ollama to actually be serving before they run.
+```sh
+python3 /usr/local/lib/homelab-container-updates/updater.py --project-dir /root/LUMINAL --service ollama
+```
+
+After reviewing the candidate, repeat the command with `--apply` to update that service. The protected updater keeps rollback material and verifies the service. The model-pull helpers stay stopped. The legacy `scripts/docker-rebuild.sh` operates on the whole project and can download deliberately removed models again.
+
+### Initializing models
+
+On a fresh setup, the helpers wait for a healthy Ollama server and pull models in this order: `embeddinggemma:300m`, Qwen, Gemma, then Gemma Abliterated. Each chat-model pull waits for the preceding helper to succeed. To restore just the embedder on an existing installation with Ollama healthy, run:
+
+```sh
+cd /root/LUMINAL
+docker compose run --rm --no-deps ollama-pull-embed
+```
 
 ### Anti-hallucination prompt engineering
 

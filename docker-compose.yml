@@ -284,6 +284,24 @@ services:
   # ~half its weights to CPU at 8.2 tok/s — it is now reached via cloud.gpt-oss:120b.
   # Pulls stay serialized so four large downloads don't saturate the link at once.
 
+  # embeddinggemma:300m (621MB, 768-dim) - REQUIRED: OpenWebUI's RAG embedder.
+  # RAG_EMBEDDING_ENGINE=ollama means retrieval breaks outright if this is absent.
+  ollama-pull-embed:
+    image: ollama/ollama:latest
+    networks: [ 'luminal_default' ]
+    container_name: ollama-pull-embed
+    volumes:
+      - ollama_storage:/root/.ollama # Share storage with main Ollama service
+    entrypoint: /bin/sh
+    environment:
+      - OLLAMA_HOST=${OLLAMA_BASE_URL:-ollama:11434}
+    command:
+      - "-c"
+      - "ollama pull ${OLLAMA_MODEL_EMBED:-embeddinggemma:300m}"
+    depends_on:
+      ollama:
+        condition: service_healthy
+
   # qwen3.5:9b (6.6GB) - primary local chat model; vision + tools + thinking, 100% GPU-resident
   ollama-pull-qwen:
     image: ollama/ollama:latest
@@ -300,6 +318,8 @@ services:
     depends_on:
       ollama:
         condition: service_healthy # gate on real readiness instead of a fixed sleep
+      ollama-pull-embed:
+        condition: service_completed_successfully
 
   # gemma4:e4b (9.6GB on disk, ~3.2GB active slice) - Midnight's base model; fastest here
   ollama-pull-gemma:
@@ -320,26 +340,6 @@ services:
       ollama-pull-qwen:
         condition: service_completed_successfully # serialize pulls
 
-  # embeddinggemma:300m (621MB, 768-dim) - REQUIRED: OpenWebUI's RAG embedder.
-  # RAG_EMBEDDING_ENGINE=ollama means retrieval breaks outright if this is absent.
-  ollama-pull-embed:
-    image: ollama/ollama:latest
-    networks: [ 'luminal_default' ]
-    container_name: ollama-pull-embed
-    volumes:
-      - ollama_storage:/root/.ollama # Share storage with main Ollama service
-    entrypoint: /bin/sh
-    environment:
-      - OLLAMA_HOST=${OLLAMA_BASE_URL:-ollama:11434}
-    command:
-      - "-c"
-      - "ollama pull ${OLLAMA_MODEL_EMBED:-embeddinggemma:300m}"
-    depends_on:
-      ollama:
-        condition: service_healthy
-      ollama-pull-gemma:
-        condition: service_completed_successfully
-
   # huihui_ai/gemma-4-abliterated:e4b (9.6GB, ~3.2GB active) - uncensored variant.
   # Community rebuild of gemma4:e4b; benchmarked identical (74.9 vs 75.0 tok/s) and
   # tool-calling verified intact. Same nested arch, so same modest VRAM footprint.
@@ -358,7 +358,7 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
-      ollama-pull-embed:
+      ollama-pull-gemma:
         condition: service_completed_successfully
 
 # Networks for service communication
