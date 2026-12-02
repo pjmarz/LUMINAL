@@ -2,10 +2,7 @@
 # ===========================================================================
 # LUMINAL DOCKER COMPOSE CONFIGURATION
 # ===========================================================================
-# Self-Hosted AI Automation Platform
-# This orchestration file defines all LUMINAL services for AI workflows,
-# LLM inference, and automation. Services include n8n, Ollama,
-# OpenWebUI, Home Assistant, and Qdrant with GPU acceleration support.
+# Home Assistant, Matter, and n8n workflows on Dev.
 # ===========================================================================
 
 name: luminal
@@ -48,141 +45,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-
-  # ==== QDRANT ====
-  # Vector database for semantic search and embeddings storage
-  # Used by OpenWebUI for RAG (Retrieval-Augmented Generation) capabilities
-  qdrant:
-    image: qdrant/qdrant:latest
-    hostname: qdrant
-    container_name: qdrant
-    networks: [ 'luminal_default' ]
-    restart: unless-stopped
-    ports:
-      # Loopback-only: Qdrant ships no authentication, and its sole consumer is
-      # OpenWebUI over the docker network (QDRANT_URI=http://qdrant:6333).
-      # Publishing to 0.0.0.0 let any LAN/tailnet host read and drop collections.
-      - 127.0.0.1:${QDRANT_PORT:-6333}:6333 # Vector database API port (host-local only)
-    volumes:
-      - qdrant_storage:/qdrant/storage # Persistent storage for vector embeddings
-    healthcheck:
-      # qdrant image ships no curl/wget/nc — but it has bash, so probe the port via /dev/tcp
-      test: [ "CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333" ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
-  # ==== SEARXNG ====
-  # Privacy-respecting metasearch engine. Backend for OpenWebUI's web-search RAG
-  # (WEB_SEARCH_ENGINE=searxng). Internal-only — no host port published.
-  # POST-CREATE (one time): OpenWebUI needs SearXNG's JSON output, which is OFF by
-  # default. In the generated searxng_storage settings.yml, set a unique
-  # `server.secret_key` and add `json` under `search.formats`, then restart searxng.
-  searxng:
-    image: searxng/searxng:latest
-    container_name: searxng
-    hostname: searxng
-    networks: [ 'luminal_default' ]
-    restart: unless-stopped
-    environment:
-      - SEARXNG_BASE_URL=http://searxng:8080/
-    volumes:
-      - searxng_storage:/etc/searxng # Persistent storage for settings.yml + secret_key
-    healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- http://localhost:8080/healthz || exit 1" ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
-  # ==== OPENWEBUI ====
-  # Self-hosted AI chat interface with RAG capabilities
-  # Provides chat interface for Ollama models with Qdrant vector database integration
-  openwebui:
-    image: ghcr.io/open-webui/open-webui:cuda # :cuda build — GPU-accelerated embeddings/reranking/Whisper. The :latest image is CPU-only and ignores the GPU reservation below.
-    container_name: openwebui
-    hostname: openwebui
-    networks: [ 'luminal_default' ]
-    restart: unless-stopped
-    ports:
-      - ${OPENWEBUI_PORT:-3000}:8080 # Web UI port (container exposes 8080)
-    volumes:
-      - openwebui_storage:/app/backend/data # Persistent storage for chat history and settings
-    environment:
-      - TZ=${TZ} # So Midnight tools render Plex addedAt dates in the user's local timezone
-      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
-      - WEBUI_SECRET_KEY_FILE=/run/secrets/openwebui_secret_key # Secret key from Docker Secrets
-      # Web search (current var names; the RAG_WEB_SEARCH_* names are deprecated).
-      # searxng is the backend service defined below; SEARXNG_QUERY_URL must be set
-      # or the engine has nowhere to query. <query> is the literal placeholder.
-      - ENABLE_WEB_SEARCH=${ENABLE_WEB_SEARCH:-true}
-      - WEB_SEARCH_ENGINE=${WEB_SEARCH_ENGINE:-searxng}
-      - SEARXNG_QUERY_URL=${SEARXNG_QUERY_URL:-http://searxng:8080/search?q=<query>}
-      # Ollama Cloud key, also usable as the "ollama" web-search engine (WEB_SEARCH_ENGINE=ollama).
-      # Set but not selected — searxng stays the active engine until deliberately switched.
-      - OLLAMA_CLOUD_API_KEY=${OLLAMA_CLOUD_API_KEY:-}
-      # Ollama Cloud exposed as an OpenAI-compatible connection so its hosted models appear in
-      # the picker next to the local ones, prefixed "cloud." (e.g. cloud.gpt-oss:120b).
-      # Index 0 stays the stock OpenAI entry (no key set); index 1 is Ollama Cloud.
-      # NOTE: these two are PersistentConfig — OpenWebUI only reads them when the key is absent
-      # from webui.db, i.e. on a fresh openwebui_storage volume. The live values are the
-      # openai.* rows in that DB; keep the two in sync when changing either.
-      # openai.api_configs["1"].model_ids in that DB pins the connection to the 8 models this
-      # (free-tier) account can actually run — ollama.com advertises 19, the other 11 return
-      # 403 "requires a subscription". Clear model_ids to auto-list everything after upgrading.
-      - OPENAI_API_BASE_URLS=https://api.openai.com/v1;${OLLAMA_CLOUD_BASE_URL:-https://ollama.com/v1}
-      - OPENAI_API_KEYS=;${OLLAMA_CLOUD_API_KEY:-}
-      - VECTOR_DB=${VECTOR_DB:-qdrant}
-      - QDRANT_URI=${QDRANT_URI:-http://qdrant:6333}
-      # RAG embeddings run on Ollama (embeddinggemma:300m, 768-dim) rather than the image-baked
-      # sentence-transformers all-MiniLM-L6-v2 (384-dim). Reranking stays on sentence-transformers
-      # in-process — Ollama has no rerank endpoint. Also PersistentConfig; live values are the
-      # rag.* rows in webui.db. Changing the embedding model changes vector width, so the Qdrant
-      # collections must be dropped and re-indexed (they are recreated on next use).
-      - RAG_EMBEDDING_ENGINE=${RAG_EMBEDDING_ENGINE:-ollama}
-      - RAG_EMBEDDING_MODEL=${RAG_EMBEDDING_MODEL:-embeddinggemma:300m}
-      # Cloudflare Access SSO - Trusted header authentication.
-      # FORWARDED_ALLOW_IPS pins which upstream may set X-Forwarded-* headers to the
-      # docker bridge gateway (what the container sees host->container traffic as).
-      # Defense-in-depth on top of the loopback port bind above.
-      - WEBUI_URL=https://openwebui.marz.fyi
-      # DISABLED 2026-08-22: trusting an upstream auth header made the proxy the SOLE
-      # identity source. You could not log out (the next request re-authed straight from
-      # the header), and the account shown was the proxy identity rather than the local
-      # one. App-layer header trust also means the app cannot tell who set the header, so
-      # it only holds if everything able to reach it is trusted. Now the edge gates access
-      # AND OpenWebUI verifies its own credentials = defense in depth. Do not re-enable
-      # without re-reading that tradeoff (it also requires ENABLE_LOGIN_FORM=false).
-      # - WEBUI_AUTH_TRUSTED_EMAIL_HEADER=Cf-Access-Authenticated-User-Email
-      # - WEBUI_AUTH_TRUSTED_NAME_HEADER=Cf-Access-Authenticated-User-Name
-      # cloudflared runs on charon and reaches this container over the LAN, so the
-      # peer uvicorn sees is 192.168.4.172 — verified: a request from glados logged
-      # source 192.168.4.136, i.e. real LAN IPs arrive un-SNATed. The previous
-      # 172.18.0.1-only value never matched the tunnel and so trusted nothing;
-      # the bridge gateway is kept for host-local requests.
-      - FORWARDED_ALLOW_IPS=${OPENWEBUI_FORWARDED_ALLOW_IPS:-192.168.4.172,172.18.0.1}
-      - ENABLE_OAUTH_SIGNUP=false  # 2026-08-22: stop auto-provisioning accounts from headers/OAuth
-      # SSO-only hardening (2026-08 audit): auth arrives via the Cf-Access trusted
-      # headers above, so the local password form is a second, weaker front door —
-      # disable it. Admin recovery if SSO ever breaks: unset this and recreate.
-      - ENABLE_LOGIN_FORM=true   # 2026-08-22: REQUIRED now that trusted headers are off
-    secrets:
-      - openwebui_secret_key # Docker Secret for authentication
-    deploy:
-      resources:
-        limits:
-          memory: 4g # guardrail (2026-08 audit): embeddings/RAG spikes can't starve HA/Immich on the shared 16G VM
-        reservations:
-          devices:
-            - driver: nvidia # NVIDIA GPU acceleration for AI inference
-              count: 1
-              capabilities: [ gpu ]
-    depends_on: # openwebui keeps its own image-baked healthcheck; gate startup on deps being healthy
-      ollama:
-        condition: service_healthy # wait until Ollama's API is actually serving
-      qdrant:
-        condition: service_healthy # wait until Qdrant is accepting connections
 
   # ==== HOME ASSISTANT ====
   # Self-hosted home automation platform with AI integration
@@ -234,134 +96,6 @@ services:
       retries: 3
       start_period: 30s
 
-  # ==== OLLAMA ====
-  # Local LLM inference server with NVIDIA GPU acceleration
-  # Hosts multiple LLM models: llama3.1:8b, gemma4:e4b, gpt-oss:20b
-  ollama:
-    image: ollama/ollama:0.40.6@sha256:265409e1d931028a8f7d5a32bcbafddd7bffbc6cc629d77efe9560adf692a5e7
-    container_name: ollama
-    networks: [ 'luminal_default' ]
-    restart: unless-stopped
-    dns:
-      - 192.168.4.1
-      - 1.1.1.1
-    ports:
-      # Loopback-only: Ollama has no authentication, so a 0.0.0.0 publish let any
-      # LAN *or tailnet* host enumerate models and call /api/generate (compute abuse),
-      # /api/pull and /api/delete (model tampering). In-stack consumers use docker DNS
-      # (ollama:11434); Home Assistant runs network_mode: host so it reaches 127.0.0.1
-      # — its ollama config entry is pinned to http://127.0.0.1:11434 to match.
-      - 127.0.0.1:${OLLAMA_PORT:-11434}:11434 # Ollama API port (host-local only)
-    volumes:
-      - ollama_storage:/root/.ollama # Persistent storage for downloaded models
-    environment:
-      # VRAM tuning on the shared 8GB RTX 2070 SUPER (2026-08 audit):
-      - OLLAMA_FLASH_ATTENTION=1 # cuts KV-cache memory as context grows
-      - OLLAMA_KV_CACHE_TYPE=q8_0 # quantized KV cache — ~half the cache VRAM, negligible quality cost
-      - OLLAMA_MAX_LOADED_MODELS=1 # one resident model; the card is shared with OpenWebUI + Immich ML
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia # NVIDIA GPU acceleration for LLM inference
-              count: 1
-              capabilities: [ gpu ]
-    healthcheck:
-      test: [ "CMD", "ollama", "ps" ] # bundled binary hits the local API; stays responsive even while a model loads
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-
-  # ==== OLLAMA MODEL PULLERS ====
-  # One-time initialization containers to download LLM models
-  # These containers run once to pull models, then exit.
-  #
-  # These MUST track the intended local model set: a `compose up` re-pulls whatever
-  # is listed here, so a stale entry silently resurrects a deleted model. The set was
-  # re-chosen against measured 8 GB-VRAM behaviour (see CHANGELOG [Unreleased]):
-  # llama3.1:8b was superseded by qwen3.5:9b, and gpt-oss:20b was dropped for spilling
-  # ~half its weights to CPU at 8.2 tok/s — it is now reached via cloud.gpt-oss:120b.
-  # Pulls stay serialized so four large downloads don't saturate the link at once.
-
-  # embeddinggemma:300m (621MB, 768-dim) - REQUIRED: OpenWebUI's RAG embedder.
-  # RAG_EMBEDDING_ENGINE=ollama means retrieval breaks outright if this is absent.
-  ollama-pull-embed:
-    image: ollama/ollama:latest
-    networks: [ 'luminal_default' ]
-    container_name: ollama-pull-embed
-    volumes:
-      - ollama_storage:/root/.ollama # Share storage with main Ollama service
-    entrypoint: /bin/sh
-    environment:
-      - OLLAMA_HOST=${OLLAMA_BASE_URL:-ollama:11434}
-    command:
-      - "-c"
-      - "ollama pull ${OLLAMA_MODEL_EMBED:-embeddinggemma:300m}"
-    depends_on:
-      ollama:
-        condition: service_healthy
-
-  # qwen3.5:9b (6.6GB) - primary local chat model; vision + tools + thinking, 100% GPU-resident
-  ollama-pull-qwen:
-    image: ollama/ollama:latest
-    networks: [ 'luminal_default' ]
-    container_name: ollama-pull-qwen
-    volumes:
-      - ollama_storage:/root/.ollama # Share storage with main Ollama service
-    entrypoint: /bin/sh
-    environment:
-      - OLLAMA_HOST=${OLLAMA_BASE_URL:-ollama:11434}
-    command:
-      - "-c"
-      - "ollama pull ${OLLAMA_MODEL_QWEN:-qwen3.5:9b}"
-    depends_on:
-      ollama:
-        condition: service_healthy # gate on real readiness instead of a fixed sleep
-      ollama-pull-embed:
-        condition: service_completed_successfully
-
-  # gemma4:e4b (9.6GB on disk, ~3.2GB active slice) - Midnight's base model; fastest here
-  ollama-pull-gemma:
-    image: ollama/ollama:latest
-    networks: [ 'luminal_default' ]
-    container_name: ollama-pull-gemma
-    volumes:
-      - ollama_storage:/root/.ollama # Share storage with main Ollama service
-    entrypoint: /bin/sh
-    environment:
-      - OLLAMA_HOST=${OLLAMA_BASE_URL:-ollama:11434}
-    command:
-      - "-c"
-      - "ollama pull ${OLLAMA_MODEL_GEMMA:-gemma4:e4b}"
-    depends_on:
-      ollama:
-        condition: service_healthy
-      ollama-pull-qwen:
-        condition: service_completed_successfully # serialize pulls
-
-  # huihui_ai/gemma-4-abliterated:e4b (9.6GB, ~3.2GB active) - uncensored variant.
-  # Community rebuild of gemma4:e4b; benchmarked identical (74.9 vs 75.0 tok/s) and
-  # tool-calling verified intact. Same nested arch, so same modest VRAM footprint.
-  ollama-pull-gemma-abliterated:
-    image: ollama/ollama:latest
-    networks: [ 'luminal_default' ]
-    container_name: ollama-pull-gemma-abliterated
-    volumes:
-      - ollama_storage:/root/.ollama # Share storage with main Ollama service
-    entrypoint: /bin/sh
-    environment:
-      - OLLAMA_HOST=${OLLAMA_BASE_URL:-ollama:11434}
-    command:
-      - "-c"
-      - "ollama pull ${OLLAMA_MODEL_GEMMA_ABLITERATED:-huihui_ai/gemma-4-abliterated:e4b}"
-    depends_on:
-      ollama:
-        condition: service_healthy
-      ollama-pull-gemma:
-        condition: service_completed_successfully
-
-# Networks for service communication
 networks:
   luminal_default:
     external: true # External network for service isolation
@@ -371,18 +105,6 @@ volumes:
   n8n_storage:
     external: true
     name: luminal_n8n_storage
-  ollama_storage:
-    external: true
-    name: luminal_ollama_storage
-  qdrant_storage:
-    external: true
-    name: luminal_qdrant_storage
-  searxng_storage:
-    external: true
-    name: luminal_searxng_storage
-  openwebui_storage:
-    external: true
-    name: luminal_openwebui_storage
   homeassistant_storage:
     external: true
     name: luminal_homeassistant_storage
@@ -396,5 +118,3 @@ secrets:
     file: ./secrets/n8n_encryption_key.txt # n8n encryption key for secure credential storage
   n8n_jwt_secret:
     file: ./secrets/n8n_jwt_secret.txt # n8n JWT secret for user authentication
-  openwebui_secret_key:
-    file: ./secrets/openwebui_secret_key.txt # OpenWebUI secret key for session management

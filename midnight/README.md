@@ -1,5 +1,7 @@
 # Midnight - OpenWebUI Media Assistant
 
+> Historical implementation. The LUMINAL-hosted instance was retired in December 2026. The current Midnight project is [Peter's Plexers](https://github.com/pjmarz/pplexers). The instructions below describe the original implementation.
+
 Midnight is a collection of OpenWebUI tools that let you query your HELIOS media server using natural language.
 
 ## Tools Included

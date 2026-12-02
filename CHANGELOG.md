@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Retired Dev's Open WebUI, Ollama, Qdrant, and SearXNG services and four Ollama model jobs after the Midnight move to [Peter's Plexers](https://github.com/pjmarz/pplexers). Home Assistant, Matter, and n8n remain the deployed stack.
+
+### Changed
+
+- Moved Bilbo's Assist conversation agent to OpenAI. Bilbo uses GPT-6 Luna with reasoning effort set to None.
+
 ### Security
 - **Closed the LAN admin-spoofing hole on OpenWebUI — for real this time.** 1.6.0 documented a `DOCKER-USER` allowlist as the fix but never deployed it: the chain was empty and `:3000` was published on `0.0.0.0`. Confirmed exploitable from another LAN host — `POST /api/v1/auths/signin` with a forged `Cf-Access-Authenticated-User-Email` returned **HTTP 200 with an admin token**, because `routers/auths.py` reads the email straight out of the header and calls `authenticate_user_by_email` with no source check. That also exposed every plaintext key in `webui.db`. Now closed by `/usr/local/sbin/luminal-firewall.sh` + `luminal-firewall.service` (oneshot, `After=docker.service`, enabled). It matches on `conntrack --ctorigdstport 3000` — the pre-DNAT host port — so the rule survives the container getting a new `172.18.0.x` address, verified across a `docker restart`. Allowlist is charon `192.168.4.172/32` (cloudflared origin) plus `172.16.0.0/12`; everything else is rate-limit-logged and dropped. Validated by temporarily allowlisting glados to prove the RETURN path (200, counters incrementing), then removing it and confirming both glados and virgil time out while `127.0.0.1:3000` still answers. A mirrored `ip6tables` chain is installed as defence-in-depth — v6 is not currently forwarded to the container, so it is inert today.
 - **`/var/backups/restic-staging` was world-readable on three hosts.** 0644 files under an all-0755 path chain. Reading the staged `webui.db` **as the `nobody` user** yielded the live Perplexity and Exa API keys, 6 bcrypt password hashes, and a full Immich `pg_dump` defining `public.users`. `restic-pre.sh` now sets `umask 077` and `chmod 0700 "$STAGE"`, and explicitly re-modes the Immich dumps to 0600 — `cp -a` preserves the source's 0644, which `umask` cannot override. Hardened script deployed to dev, glados and virgil (glados/virgil stage `pve-cluster-config.db`); all three re-verified as unreadable by `nobody`. **charon is not reachable by SSH from dev — the fix was applied on charon separately on 2026-07-30 (staging now 0700/0600 on all four hosts).**
