@@ -6,13 +6,17 @@
 
 ## Overview
 
-LUMINAL runs home automation and scheduled workflows on a Proxmox VM. This repository documents the setup. The Compose project uses host-specific settings and existing Docker volumes.
+LUMINAL runs home automation and scheduled workflows on the `dev` Proxmox VM. The base Compose file defines three services. Dev supplies the local image pins, settings, and persistent storage.
 
-| Service | Role |
-| --- | --- |
-| [Home Assistant](https://www.home-assistant.io/) | Manages household devices and runs Assist. Bilbo uses GPT-6 Luna with reasoning effort set to None through the OpenAI conversation integration. |
-| [Matter Server](https://github.com/matter-js/matterjs-server) | Connects Home Assistant to Matter devices. Both services use host networking for discovery. |
-| [n8n](https://n8n.io/) | Runs scheduled Plex Butler requests for HELIOS and VENUS and reports each server's response to Discord. A successful response confirms receipt of the request. |
+Dev deployment verified December 6, 2026.
+
+| Service | Version | Network | Role |
+| --- | --- | --- | --- |
+| [Home Assistant](https://www.home-assistant.io/) | 2026.12.0 | Host network, TCP `8123` | Manages household devices and runs Assist. Bilbo uses `gpt-6-luna` with reasoning effort set to `none` through OpenAI Conversation. |
+| [Matter Server](https://github.com/matter-js/matterjs-server) | 1.6.1 | Host network, TCP `5580` | Provides the local Matter connection for Home Assistant. |
+| [n8n](https://n8n.io/) | 3.4.4 | Docker bridge, published TCP `5678` | Runs the nightly Plex Butler workflow for HELIOS and VENUS. The scheduled workflow sends a combined Discord report, and a separate workflow reports execution failures. |
+
+Plex response codes show whether each server accepted the Butler request. Check Plex separately for maintenance completion.
 
 ## Midnight
 
@@ -22,9 +26,17 @@ The retired Dev services were Open WebUI, Ollama, Qdrant, and SearXNG. The model
 
 ## Configuration and updates
 
-Persistent Home Assistant, Matter, and n8n data lives in external named Docker volumes. n8n reads its encryption key and JWT secret from Docker-mounted files.
+Home Assistant configuration and history, Matter state, and n8n workflows and credentials live in external named Docker volumes. Home Assistant mounts a local resolver file read-only. n8n mounts `shared/` at `/data/shared` and reads its encryption key and JWT secret from Docker-mounted files.
 
-Dev's Git-ignored `docker-compose.override.yml` pins the locally built images for Home Assistant, Matter Server, and n8n. It sets `pull_policy: never` so Compose uses the images already on the host. Run `docker compose config --images` to see which image references Compose will use.
+Dev keeps its `.env`, credentials, resolver file, and `docker-compose.override.yml` outside Git. The override pins all three locally built images and sets `pull_policy: never`. Run `docker compose config --images` to see the effective image references.
+
+### Local Alexa Devices patch
+
+Dev pins Home Assistant to `homelab/update-homeassistant:ha-dec4-alexa-comms`. The image applies the app-version change proposed in [aioamazondevices PR #1325](https://github.com/chemelli74/aioamazondevices/pull/1325) to the bundled `aioamazondevices` 18.0.4. Amazon was returning HTTP 503 for communications preferences while access-token refresh succeeded. The patch restored 26 communications, announcement, and Drop In controls across 10 devices. All 26 remained available after the December 4 Dev reboot.
+
+Home Assistant updates require supervised validation on Dev. Before replacing its image, check whether the bundled library includes the upstream fix. Verify Alexa communications controls after the image change. Dev retains the previous image and a configuration backup for rollback.
+
+### Update checks
 
 On Dev, use the protected updater to inspect one service at a time:
 
