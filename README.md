@@ -6,7 +6,7 @@
 
 ## Overview
 
-LUMINAL runs home automation and scheduled workflows on the `dev` Proxmox VM. The base Compose file defines three services. Dev supplies the local image pins, settings, and persistent storage.
+LUMINAL runs home automation, scheduled workflows, and job monitoring on the `dev` Proxmox VM. Dev supplies the host-specific settings and persistent storage.
 
 Dev deployment verified December 6, 2026.
 
@@ -15,6 +15,7 @@ Dev deployment verified December 6, 2026.
 | [Home Assistant](https://www.home-assistant.io/) | 2026.12.0 | Host network, TCP `8123` | Manages household devices and runs Assist. Bilbo uses `gpt-6-luna` with reasoning effort set to `none` through OpenAI Conversation. |
 | [Matter Server](https://github.com/matter-js/matterjs-server) | 1.6.1 | Host network, TCP `5580` | Provides the local Matter connection for Home Assistant. |
 | [n8n](https://n8n.io/) | 3.4.4 | Docker bridge, published TCP `5678` | Runs the nightly Plex Butler workflow for HELIOS and VENUS. The scheduled workflow sends a combined Discord report, and a separate workflow reports execution failures. |
+| [Healthchecks](https://healthchecks.io/docs/self_hosted/) | 5.0.3 | Dev LAN and loopback `8001`, tailnet HTTPS `8443` | Monitors scheduled jobs by accepting completion pings. |
 
 Plex response codes show whether each server accepted the Butler request. Check Plex separately for maintenance completion.
 
@@ -28,7 +29,15 @@ The retired Dev services were Open WebUI, Ollama, Qdrant, and SearXNG. The model
 
 Home Assistant configuration and history, Matter state, and n8n workflows and credentials live in external named Docker volumes. Home Assistant mounts a local resolver file read-only. n8n mounts `shared/` at `/data/shared` and reads its encryption key and JWT secret from Docker-mounted files.
 
-Dev keeps its `.env`, credentials, resolver file, and `docker-compose.override.yml` outside Git. The override pins all three locally built images and sets `pull_policy: never`. Run `docker compose config --images` to see the effective image references.
+Dev keeps its `.env`, credentials, resolver file, and `docker-compose.override.yml` outside Git. The override pins the locally built Home Assistant, Matter Server, and n8n images with `pull_policy: never`. Healthchecks uses a versioned upstream image in the base Compose file. Run `docker compose config --images` to see the effective image references.
+
+### Healthchecks on Dev
+
+- Healthchecks is reachable on Dev's tailnet through Tailscale Serve. Dev's local Compose override also binds its HTTP port to the home-network IP.
+- Dev sets `HEALTHCHECKS_PORT`, `HEALTHCHECKS_URL`, `HEALTHCHECKS_ALLOWED_HOSTS`, and `LUMINAL_LAN_IP` in the ignored `.env`. Healthchecks loads its signing key from a Docker secret file. Initial administrator credentials are kept under `/etc/LUMINAL/secrets`.
+- Healthchecks stores its database in `luminal_healthchecks_data`. Dev’s existing scheduled off-host backup does not include this volume.
+- On VM201, `luminal-healthchecks.service` starts the existing container once `ens18` has `192.168.4.155`. Use `systemctl start|stop|restart luminal-healthchecks` for routine operation. Stop the unit before Compose maintenance.
+- For a rebuild, set `restart: "no"` for Healthchecks in the LAN-specific Compose override, run `docker compose create healthchecks`, install `scripts/luminal-healthchecks.service` in `/etc/systemd/system/`, then run `systemctl daemon-reload` and `systemctl enable --now luminal-healthchecks.service`. If the reserved IPv4 address changes, update both the service and the published LAN binding. Configure checks and alert destinations in the web UI.
 
 ### Local Alexa Devices patch
 

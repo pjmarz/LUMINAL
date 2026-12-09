@@ -1,0 +1,17 @@
+[Unit]
+Description=LUMINAL Healthchecks on the VM201 LAN address
+Wants=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=exec
+TimeoutStartSec=infinity
+ExecStartPre=/bin/sh -ec 'until /usr/sbin/ip -4 -o address show dev ens18 to 192.168.4.155/32 scope global 2>/dev/null | /usr/bin/grep -q " inet "; do sleep 1; done; echo "LAN address 192.168.4.155 is ready"'
+ExecStart=/bin/sh -ec '/usr/bin/docker start healthchecks >/dev/null; code=$$(/usr/bin/docker wait healthchecks); exit "$$code"'
+ExecStop=/usr/bin/docker stop healthchecks
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=docker.service

@@ -96,6 +96,29 @@ services:
       retries: 3
       start_period: 30s
 
+  healthchecks:
+    image: docker.io/healthchecks/healthchecks:v5.0.3
+    container_name: healthchecks
+    restart: unless-stopped
+    networks: [ 'luminal_default' ]
+    environment:
+      ALLOWED_HOSTS: ${HEALTHCHECKS_ALLOWED_HOSTS:-localhost,127.0.0.1,healthchecks}
+      DB: sqlite
+      DB_NAME: /data/hc.sqlite
+      DEBUG: 'False'
+      GUNICORN_WORKERS: '2'
+      REGISTRATION_OPEN: 'False'
+      SECRET_KEY_FILE: /run/secrets/healthchecks_secret_key
+      SECURE_PROXY_SSL_HEADER: HTTP_X_FORWARDED_PROTO,https
+      SITE_NAME: LUMINAL Healthchecks
+      SITE_ROOT: ${HEALTHCHECKS_URL:-http://localhost:8001}
+    ports:
+      - '127.0.0.1:${HEALTHCHECKS_PORT:-8001}:8000'
+    volumes:
+      - healthchecks_data:/data
+    secrets:
+      - healthchecks_secret_key
+
 networks:
   luminal_default:
     external: true # External network for service isolation
@@ -111,6 +134,9 @@ volumes:
   matter_storage:
     external: true
     name: luminal_matter_storage
+  healthchecks_data:
+    external: true
+    name: luminal_healthchecks_data
 
 # Sensitive information is stored in ./secrets/ and mounted securely
 secrets:
@@ -118,3 +144,5 @@ secrets:
     file: ./secrets/n8n_encryption_key.txt # n8n encryption key for secure credential storage
   n8n_jwt_secret:
     file: ./secrets/n8n_jwt_secret.txt # n8n JWT secret for user authentication
+  healthchecks_secret_key:
+    file: ./secrets/healthchecks_secret_key.txt
