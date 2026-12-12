@@ -35,7 +35,7 @@ Dev keeps its `.env`, credentials, resolver file, and `docker-compose.override.y
 
 - Healthchecks is reachable on Dev's tailnet through Tailscale Serve. Dev's local Compose override also binds its HTTP port to the home-network IP.
 - Dev sets `HEALTHCHECKS_PORT`, `HEALTHCHECKS_URL`, `HEALTHCHECKS_ALLOWED_HOSTS`, and `LUMINAL_LAN_IP` in the ignored `.env`. Healthchecks loads its signing key from a Docker secret file. Initial administrator credentials are kept under `/etc/LUMINAL/secrets`.
-- Healthchecks stores its database in `luminal_healthchecks_data`. Dev’s existing scheduled off-host backup does not include this volume.
+- Healthchecks stores its database in `luminal_healthchecks_data`. The nightly backup exports a private SQLite snapshot as `restic-staging/healthchecks.sqlite` and checks its integrity, foreign keys and schema. Restore it with Healthchecks stopped, in an isolated volume with the expected ownership. Verify checks and schedules before enabling outbound notifications.
 - On VM201, `luminal-healthchecks.service` starts the existing container once `ens18` has `192.168.4.155`. Use `systemctl start|stop|restart luminal-healthchecks` for routine operation. Stop the unit before Compose maintenance.
 - For a rebuild, set `restart: "no"` for Healthchecks in the LAN-specific Compose override, run `docker compose create healthchecks`, install `scripts/luminal-healthchecks.service` in `/etc/systemd/system/`, then run `systemctl daemon-reload` and `systemctl enable --now luminal-healthchecks.service`. If the reserved IPv4 address changes, update both the service and the published LAN binding. Configure checks and alert destinations in the web UI.
 
@@ -46,6 +46,8 @@ Dev pins Home Assistant to `homelab/update-homeassistant:ha-dec4-alexa-comms`. T
 Home Assistant updates require supervised validation on Dev. Before replacing its image, check whether the bundled library includes the upstream fix. Verify Alexa communications controls after the image change. Dev retains the previous image and a configuration backup for rollback.
 
 ### Update checks
+
+The whole-project helper refuses changes while the Healthchecks unit is installed, including when it is stopped or disabled. An unavailable unit manager also blocks a rebuild. Use `scripts/docker-rebuild.sh --dry-run` for Compose validation only. Keep Healthchecks under its unit during maintenance.
 
 On Dev, use the protected updater to inspect one service at a time:
 

@@ -6,8 +6,7 @@
 # recreating only the containers whose images actually changed. No `down`
 # command is ever issued — running containers are never torn down wholesale.
 #
-# Designed for HELIOS and VENUS but works with any project that follows the
-# same conventions (_common.sh or standalone mode).
+# Whole-project apply is unavailable while systemd owns Healthchecks.
 #
 # Exit codes:
 #   0 — full success (all containers healthy)
@@ -29,7 +28,7 @@ usage() {
     echo "Options:"
     echo "  --project-dir DIR    Project root containing docker-compose.yml"
     echo "                       (default: auto-detected from _common.sh)"
-    echo "  --skip-prune         Skip dangling image prune after update"
+    echo "  --skip-prune         Compatibility flag. Automatic pruning is disabled."
     echo "  --skip-health-check  Skip the post-update health check"
     echo "  --dry-run            Validate configuration and print plan; make no changes"
     echo "  -h, --help           Show this help message"
@@ -73,8 +72,15 @@ if [[ "$DRY_RUN" == "true" ]]; then
     if ! docker compose config --quiet >/dev/null 2>&1; then
         echo 'Dry run failed: Compose configuration could not be validated'; exit 2
     fi
-    echo 'Dry run: configuration valid; would capture recovery inputs, pull, recreate and verify. Pruning disabled.'
+    echo "Compose configuration valid. Apply requires separate ownership checks. Pruning is disabled."
     exit 0
+fi
+# Check load state, including a stopped or intentionally disabled unit.
+# Do not load the project environment, capture, pull or touch the unit first.
+if ! owner=$(systemctl show --property=LoadState --value luminal-healthchecks.service 2>/dev/null) ||
+   [[ "$owner" != not-found ]]; then
+    echo "Whole-project rebuild refused. Check the Healthchecks unit and use supervised service updates." >&2
+    exit 2
 fi
 # One updater per VM, including direct invocations.
 exec 8>/run/homelab-docker-rebuild.lock
@@ -129,10 +135,7 @@ log "Project root: ${EFFECTIVE_PROJECT_DIR}"
 log "Dry run: ${DRY_RUN}"
 
 # ---------------------------------------------------------------------------
-# GPU container timeout — NVIDIA GPU containers (plex-helios, plex-venus) can
-# take a long time to stop due to NVENC session cleanup. The default 10s
-# compose timeout is too short and causes SIGKILL → corrupted transcodes.
-# ---------------------------------------------------------------------------
+# Allow time for orderly service shutdown.
 export COMPOSE_HTTP_TIMEOUT=120
 
 # Track overall result
@@ -348,114 +351,6 @@ prune_dangling() {
 }
 
 # ---------------------------------------------------------------------------
-# check_plex_update — checks if Plex Media Server has an internal update
-# available (separate from the Docker image). If the running version differs
-# from the latest available version (PlexPass beta channel if token exists,
-# public channel otherwise), restarts the container so the LinuxServer
-# entrypoint pulls and installs the new version on boot.
-#
-# Only runs if a container named "plex*" exists in the current project.
-# ---------------------------------------------------------------------------
-check_plex_update() {
-    log "Checking for Plex internal updates..."
-
-    local plex_containers
-    plex_containers=$(docker compose ps --format json 2>/dev/null \
-        | jq -r 'select(.Name | test("plex"; "i")) | .Name' 2>/dev/null || true)
-
-    if [[ -z "$plex_containers" ]]; then
-        log "No Plex containers in this project — skipping"
-        return 0
-    fi
-
-    while IFS= read -r container; do
-        [[ -z "$container" ]] && continue
-
-        # Skip non-Plex-server containers (e.g., plexautolanguages)
-        local host_port
-        host_port=$(docker port "$container" 32400/tcp 2>/dev/null | head -1 | cut -d: -f2 || true)
-        if [[ -z "$host_port" ]]; then
-            log "${container}: not a Plex server (no port 32400) — skipping"
-            continue
-        fi
-
-        # Check if container uses VERSION=docker (purely image-driven, skip)
-        local version_env
-        version_env=$(docker exec "$container" printenv VERSION 2>/dev/null || true)
-        if [[ "$version_env" == "docker" ]]; then
-            log "${container}: VERSION=docker (image-only updates) — skipping internal check"
-            continue
-        fi
-
-        # Get current running version
-        local current_version
-        current_version=$(curl -sf "http://localhost:${host_port}/identity" 2>/dev/null \
-            | grep -oP 'version="\K[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+-[^"]+' || true)
-
-        if [[ -z "$current_version" ]]; then
-            log "WARNING: Cannot reach Plex on port ${host_port} for ${container} — skipping"
-            continue
-        fi
-
-        # Get Plex token to check PlexPass beta channel
-        local plex_token
-        plex_token=$(docker exec "$container" grep -oP 'PlexOnlineToken="\K[^"]+' \
-            "/config/Library/Application Support/Plex Media Server/Preferences.xml" 2>/dev/null || true)
-
-        # Check both public and PlexPass channels
-        local latest_version download_url channel_name
-
-        if [[ -n "$plex_token" ]]; then
-            download_url="https://plex.tv/api/downloads/5.json?channel=plexpass&X-Plex-Token=${plex_token}"
-            latest_version=$(curl -sf "$download_url" 2>/dev/null \
-                | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['computer']['Linux']['version'])" 2>/dev/null || true)
-            channel_name="PlexPass"
-        fi
-
-        if [[ -z "$latest_version" ]]; then
-            download_url="https://plex.tv/api/downloads/5.json"
-            latest_version=$(curl -sf "$download_url" 2>/dev/null \
-                | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['computer']['Linux']['version'])" 2>/dev/null || true)
-            channel_name="public"
-        fi
-
-        if [[ -z "$latest_version" ]]; then
-            log "WARNING: Cannot fetch latest Plex version — skipping ${container}"
-            continue
-        fi
-
-        log "${container}: running=${current_version} latest=${latest_version} (${channel_name})"
-
-        if [[ "$current_version" == "$latest_version" ]]; then
-            log "${container}: Plex is up to date"
-        else
-            log "${container}: Plex update available — restarting to apply..."
-            if docker restart "$container" >> "$LOG_FILE" 2>&1; then
-                local wait=60
-                log "Waiting ${wait}s for ${container} to apply update and restart..."
-                sleep "$wait"
-
-                local new_version
-                new_version=$(curl -sf "http://localhost:${host_port}/identity" 2>/dev/null \
-                    | grep -oP 'version="\K[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+-[^"]+' || true)
-
-                if [[ "$new_version" == "$latest_version" ]]; then
-                    log "${container}: Updated successfully (${current_version} -> ${new_version})"
-                elif [[ -n "$new_version" && "$new_version" != "$current_version" ]]; then
-                    log "${container}: Updated (${current_version} -> ${new_version}) — differs from expected ${latest_version} (channel mismatch, OK)"
-                elif [[ -n "$new_version" ]]; then
-                    log "WARNING: ${container} restarted but version unchanged at ${new_version}"
-                else
-                    log "WARNING: ${container} not responding after restart — may still be starting"
-                fi
-            else
-                log "ERROR: Failed to restart ${container}"
-            fi
-        fi
-    done <<< "$plex_containers"
-}
-
-# ---------------------------------------------------------------------------
 # harden_secrets — enforce owner-only (0600) perms on the Docker secret files
 # and their directory. Docker reads these as root at container creation, so
 # 0600 is sufficient while keeping them unreadable by any other local user.
@@ -574,11 +469,6 @@ if [[ "$SKIP_HEALTH_CHECK" != "true" ]]; then
     fi
 else
     log "Health check skipped (--skip-health-check)"
-fi
-
-# Step 7.5: Check for Plex internal updates (only on success)
-if [[ $EXIT_CODE -eq 0 ]]; then
-    check_plex_update
 fi
 
 # Step 8: Prune dangling images (only on success)
