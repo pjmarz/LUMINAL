@@ -1,1114 +1,193 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LUMINAL - Home and Workflow Automation</title>
-    <meta name="description"
-        content="Home Assistant, Matter, and n8n on a Proxmox VM, with an archive of the original Midnight AI stack.">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    <style>
-        :root {
-            --primary-color: #0f0f0f;
-            --secondary-color: #6366f1;
-            --accent-color: #f59e0b;
-            --midnight-color: #8b5cf6;
-            --text-color: #ffffff;
-            --text-muted: #d1d5db;
-            --text-body: #e5e7eb;
-            --card-bg: #1e1e2e;
-            --card-border: #3d3d4d;
-            --body-bg: #0a0a0f;
-        }
-
-        /* Override Bootstrap text colors - make ALL text visible */
-        .text-muted {
-            color: #d1d5db !important;
-        }
-
-        p.text-muted,
-        .card p.text-muted,
-        .small.text-muted,
-        small.text-muted {
-            color: #c4c8cc !important;
-        }
-
-        /* Card headings and content */
-        .card h4,
-        .card h5,
-        .card h6,
-        .card strong {
-            color: #ffffff !important;
-        }
-
-        .feature-card h5,
-        .model-card h4,
-        .skill-card h6 {
-            color: #ffffff !important;
-        }
-
-        /* Model sizes and descriptions */
-        .model-size,
-        .model-card p {
-            color: #d1d5db !important;
-        }
-
-        /* System components - service names */
-        .card-body strong {
-            color: #ffffff !important;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        html {
-            scroll-behavior: smooth;
-        }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: var(--body-bg);
-            color: var(--text-color);
-            line-height: 1.6;
-        }
-
-        /* Navbar */
-        .navbar {
-            background: rgba(15, 15, 15, 0.8) !important;
-            backdrop-filter: blur(20px);
-            border-bottom: 1px solid var(--card-border);
-        }
-
-        .navbar-brand {
-            font-weight: 700;
-            letter-spacing: -0.5px;
-        }
-
-        /* Hero Section */
-        .hero {
-            background: radial-gradient(ellipse at top, #1a1a2e 0%, var(--body-bg) 70%);
-            padding: 6rem 0 4rem;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .hero::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 800px;
-            height: 400px;
-            background: radial-gradient(circle, rgba(139, 92, 246, 0.15) 0%, transparent 70%);
-            pointer-events: none;
-        }
-
-        .hero h1 {
-            font-size: 3.5rem;
-            font-weight: 700;
-            letter-spacing: -1px;
-            margin-bottom: 1rem;
-        }
-
-        .hero .lead {
-            font-size: 1.25rem;
-            color: var(--text-body);
-        }
-
-        .hero .subtitle {
-            color: var(--text-muted);
-            max-width: 600px;
-            margin: 0 auto;
-        }
-
-        /* Section Styling */
-        section {
-            padding: 5rem 0;
-        }
-
-        section h2 {
-            font-weight: 600;
-            margin-bottom: 3rem;
-        }
-
-        .section-dark {
-            background: var(--card-bg);
-        }
-
-        /* Cards */
-        .card {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 12px;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-
-        .card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 12px 40px rgba(99, 102, 241, 0.15);
-        }
-
-        /* Feature Cards */
-        .feature-card {
-            padding: 2rem;
-            text-align: center;
-        }
-
-        .feature-icon {
-            width: 56px;
-            height: 56px;
-            background: linear-gradient(135deg, var(--secondary-color), var(--midnight-color));
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 1.5rem;
-            font-size: 1.5rem;
-        }
-
-        /* Midnight Section */
-        .midnight-section {
-            background: linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(99, 102, 241, 0.05) 100%);
-            border-top: 1px solid rgba(139, 92, 246, 0.2);
-            border-bottom: 1px solid rgba(139, 92, 246, 0.2);
-        }
-
-        .midnight-badge {
-            background: linear-gradient(135deg, var(--midnight-color), #a78bfa);
-            padding: 0.25rem 0.75rem;
-            border-radius: 20px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        /* Tool Pills */
-        .tool-pill {
-            background: rgba(139, 92, 246, 0.15);
-            border: 1px solid rgba(139, 92, 246, 0.3);
-            padding: 0.5rem 1rem;
-            border-radius: 8px;
-            font-size: 0.875rem;
-            display: inline-block;
-            margin: 0.25rem;
-        }
-
-        /* Lucid-style Architecture Diagram */
-        .arch-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0;
-            padding: 1.5rem;
-        }
-
-        .arch-box {
-            background: linear-gradient(135deg, #1e1e2e 0%, #2d2d3d 100%);
-            border: 1px solid rgba(139, 92, 246, 0.3);
-            border-radius: 12px;
-            padding: 1.25rem 1.5rem;
-            text-align: center;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-            position: relative;
-            min-width: 280px;
-        }
-
-        .arch-box.vm-box {
-            border-color: rgba(139, 92, 246, 0.5);
-            background: linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(99, 102, 241, 0.1) 100%);
-        }
-
-        .arch-box.inner-box {
-            background: linear-gradient(135deg, #252535 0%, #1a1a2a 100%);
-            border-color: rgba(139, 92, 246, 0.4);
-            margin-top: 0.75rem;
-            padding: 1rem;
-        }
-
-        .arch-box.services-box {
-            border-color: rgba(245, 158, 11, 0.4);
-            background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.05) 100%);
-        }
-
-        .arch-box-title {
-            font-weight: 600;
-            font-size: 0.875rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: var(--midnight-color);
-            margin-bottom: 0.5rem;
-        }
-
-        .arch-box-title.accent {
-            color: var(--accent-color);
-        }
-
-        .arch-box-content {
-            font-size: 0.8rem;
-            color: #c4c8cc;
-        }
-
-        .arch-box-content ul {
-            list-style: none;
-            padding: 0;
-            margin: 0.5rem 0 0;
-            text-align: left;
-        }
-
-        .arch-box-content li {
-            padding: 0.2rem 0;
-            color: #a0a4a8;
-        }
-
-        .arch-box-content li::before {
-            content: "→ ";
-            color: var(--midnight-color);
-        }
-
-        .arch-connector {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            color: #6b7280;
-            font-size: 0.75rem;
-            padding: 0.5rem 0;
-        }
-
-        .arch-connector .line {
-            width: 2px;
-            height: 20px;
-            background: linear-gradient(to bottom, var(--midnight-color), var(--accent-color));
-            border-radius: 1px;
-        }
-
-        .arch-connector .arrow {
-            color: var(--accent-color);
-            font-size: 1rem;
-        }
-
-        .arch-connector .label {
-            background: rgba(99, 102, 241, 0.2);
-            padding: 0.25rem 0.75rem;
-            border-radius: 12px;
-            font-size: 0.7rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin: 0.25rem 0;
-        }
-
-        .services-list {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 0.5rem;
-            margin-top: 0.5rem;
-        }
-
-        .service-tag {
-            background: rgba(245, 158, 11, 0.15);
-            border: 1px solid rgba(245, 158, 11, 0.3);
-            padding: 0.25rem 0.5rem;
-            border-radius: 6px;
-            font-size: 0.7rem;
-            color: #fbbf24;
-        }
-
-        /* Cluster wrapper */
-        .cluster-box {
-            border: 2px dashed rgba(167, 139, 250, 0.4);
-            border-radius: 16px;
-            padding: 1rem;
-            background: rgba(139, 92, 246, 0.05);
-        }
-
-        .cluster-title {
-            font-size: 0.7rem;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #a78bfa;
-            margin-bottom: 1rem;
-            text-align: center;
-        }
-
-        .hosts-row {
-            display: flex;
-            gap: 1rem;
-            align-items: stretch;
-        }
-
-        .host-box {
-            flex: 1;
-            border: 1px solid rgba(99, 102, 241, 0.3);
-            border-radius: 12px;
-            padding: 0.75rem;
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, transparent 100%);
-        }
-
-        .host-title {
-            font-size: 0.65rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #6b7280;
-            margin-bottom: 0.5rem;
-            text-align: center;
-        }
-
-        .host-title strong {
-            color: #a5b4fc !important;
-        }
-
-        /* Horizontal connector between hosts */
-        .h-connector {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 0.75rem 0;
-        }
-
-        .h-connector .h-line {
-            flex: 1;
-            height: 2px;
-            background: linear-gradient(to right, var(--midnight-color), var(--accent-color));
-        }
-
-        .h-connector .h-label {
-            background: rgba(99, 102, 241, 0.2);
-            padding: 0.2rem 0.6rem;
-            border-radius: 10px;
-            font-size: 0.65rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #d1d5db;
-            margin: 0 0.5rem;
-            white-space: nowrap;
-        }
-
-        .vm-box-compact {
-            background: linear-gradient(135deg, #1e1e2e 0%, #2d2d3d 100%);
-            border: 1px solid rgba(139, 92, 246, 0.4);
-            border-radius: 10px;
-            padding: 0.75rem;
-            text-align: center;
-        }
-
-        .vm-box-compact.purple {
-            border-color: rgba(139, 92, 246, 0.5);
-            background: linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(99, 102, 241, 0.08) 100%);
-        }
-
-        .vm-box-compact.amber {
-            border-color: rgba(245, 158, 11, 0.4);
-            background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.05) 100%);
-        }
-
-        .vm-name {
-            font-weight: 600;
-            font-size: 0.8rem;
-            color: #ffffff;
-            margin-bottom: 0.25rem;
-        }
-
-        .vm-path {
-            font-size: 0.6rem;
-            color: #6b7280;
-            font-family: 'Courier New', monospace;
-        }
-
-        .vm-content {
-            margin-top: 0.5rem;
-            font-size: 0.7rem;
-            color: #a0a4a8;
-            text-align: left;
-        }
-
-        .vm-content strong {
-            color: #c4b5fd !important;
-        }
-
-        .services-compact {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.25rem;
-            justify-content: center;
-            margin-top: 0.5rem;
-        }
-
-        .services-compact .service-tag {
-            font-size: 0.6rem;
-            padding: 0.15rem 0.4rem;
-        }
-
-        /* Connector between VMs (horizontal in row) */
-        .vm-connector {
-            display: flex;
-            flex-direction: row;
-            align-items: center;
-            justify-content: center;
-            padding: 0 0.25rem;
-            min-width: 80px;
-        }
-
-        .vm-connector .v-line {
-            width: 15px;
-            height: 2px;
-            background: linear-gradient(to right, var(--midnight-color), var(--accent-color));
-            border-radius: 1px;
-        }
-
-        .vm-connector .v-label {
-            background: rgba(99, 102, 241, 0.2);
-            padding: 0.3rem 0.4rem;
-            border-radius: 8px;
-            font-size: 0.5rem;
-            text-transform: none;
-            letter-spacing: 0.3px;
-            color: #d1d5db;
-            margin: 0 0.25rem;
-            white-space: nowrap;
-        }
-
-        /* Component icons */
-        .component-icon {
-            width: 32px;
-            height: 32px;
-            object-fit: contain;
-            flex-shrink: 0;
-        }
-
-        /* Model Cards */
-        .model-card {
-            text-align: center;
-            padding: 2rem 1.5rem;
-        }
-
-        .model-size {
-            color: var(--text-muted);
-            font-size: 0.875rem;
-        }
-
-        .model-badge {
-            background: linear-gradient(135deg, var(--secondary-color), var(--midnight-color));
-            padding: 0.35rem 0.75rem;
-            border-radius: 20px;
-            font-size: 0.75rem;
-            font-weight: 500;
-        }
-
-        /* Example Deployment */
-        .deployment-url {
-            font-family: 'SF Mono', 'Consolas', monospace;
-            background: rgba(99, 102, 241, 0.1);
-            border: 1px solid rgba(99, 102, 241, 0.2);
-            padding: 0.35rem 0.75rem;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            color: var(--secondary-color);
-        }
-
-        /* Skills Grid */
-        .skill-card {
-            padding: 1.5rem;
-            text-align: center;
-        }
-
-        .skill-icon {
-            font-size: 2rem;
-            margin-bottom: 1rem;
-        }
-
-        /* Screenshot Cards */
-        .screenshot-card {
-            cursor: pointer;
-            transition: transform 0.3s, box-shadow 0.3s;
-            overflow: hidden;
-        }
-
-        .screenshot-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 10px 30px rgba(139, 92, 246, 0.3);
-        }
-
-        .screenshot-card img {
-            width: 100%;
-            height: 200px;
-            object-fit: cover;
-            transition: transform 0.3s;
-        }
-
-        .screenshot-card:hover img {
-            transform: scale(1.05);
-        }
-
-        .screenshot-card .card-body p {
-            color: #ffffff !important;
-        }
-
-        /* Lightbox */
-        .lightbox {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.95);
-            z-index: 2000;
-            justify-content: center;
-            align-items: center;
-            flex-direction: column;
-            padding: 2rem;
-        }
-
-        .lightbox.active {
-            display: flex;
-        }
-
-        .lightbox img {
-            max-width: 90%;
-            max-height: 80vh;
-            object-fit: contain;
-            border-radius: 8px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-        }
-
-        .lightbox-caption {
-            color: #ffffff;
-            margin-top: 1rem;
-            font-size: 1.1rem;
-        }
-
-        .lightbox-close {
-            position: absolute;
-            top: 1.5rem;
-            right: 2rem;
-            color: #ffffff;
-            font-size: 2rem;
-            cursor: pointer;
-            opacity: 0.7;
-            transition: opacity 0.2s;
-        }
-
-        .lightbox-close:hover {
-            opacity: 1;
-        }
-
-        /* Footer */
-        footer {
-            background: var(--primary-color);
-            border-top: 1px solid var(--card-border);
-            padding: 3rem 0;
-        }
-
-        footer a {
-            color: var(--text-muted);
-            text-decoration: none;
-            transition: color 0.2s;
-        }
-
-        footer a:hover {
-            color: var(--secondary-color);
-        }
-
-        /* Utility */
-        .text-gradient {
-            background: linear-gradient(135deg, var(--secondary-color), var(--midnight-color));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, var(--secondary-color), var(--midnight-color));
-            border: none;
-            padding: 0.75rem 1.5rem;
-            border-radius: 8px;
-            font-weight: 500;
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(99, 102, 241, 0.3);
-        }
-
-        /* Tables */
-        .table-dark {
-            --bs-table-bg: transparent;
-            --bs-table-border-color: var(--card-border);
-        }
-
-        .table-dark th {
-            color: var(--text-muted);
-            font-weight: 500;
-            font-size: 0.75rem;
-            text-transform: uppercase;
-        }
-
-        .table-dark td {
-            color: var(--text-color);
-        }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LUMINAL</title>
+  <meta name="description" content="Explore LUMINAL, a four-service home automation project built with Home Assistant, Matter Server, n8n and Healthchecks.">
+  <meta name="theme-color" content="#090e17">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="luminal.css">
 </head>
-
 <body>
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark fixed-top">
-        <div class="container">
-            <a class="navbar-brand" href="#">LUMINAL</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item"><a class="nav-link" href="#features">Features</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#midnight">Midnight</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#components">Components</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#models">Original Models</a></li>
-                    <li class="nav-item"><a class="nav-link" href="https://github.com/pjmarz/LUMINAL">GitHub</a></li>
-                </ul>
-            </div>
-        </div>
-    </nav>
-
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="container text-center">
-            <span class="midnight-badge mb-4 d-inline-block">Portfolio Project</span>
-            <img src="./media/LUMINAL.apng" alt="LUMINAL"
-                style="display: block; max-width: 400px; height: auto; margin: 0 auto 1rem;">
-            <p class="lead mb-4">Home and Workflow Automation</p>
-            <p class="text-muted mb-4" style="max-width: 600px; margin: 0 auto;">
-                Home Assistant and Matter manage household devices. n8n runs scheduled workflows.
-                Midnight now runs in <a href="https://github.com/pjmarz/pplexers">Peter's Plexers</a>.
-            </p>
-            <a href="https://github.com/pjmarz/LUMINAL" class="btn btn-primary">
-                <i class="bi bi-github me-2"></i>View on GitHub
-            </a>
-        </div>
-    </section>
-
-    <section id="features">
-        <div class="container">
-            <h2 class="text-center">Current Deployment</h2>
-            <div class="row g-4">
-                <div class="col-md-4">
-                    <div class="card feature-card h-100">
-                        <div class="feature-icon"><i class="bi bi-house"></i></div>
-                        <h5>Home Assistant</h5>
-                        <p class="text-muted">Device control and household routines. Bilbo uses the OpenAI conversation integration.</p>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="card feature-card h-100">
-                        <div class="feature-icon"><i class="bi bi-diagram-3"></i></div>
-                        <h5>n8n</h5>
-                        <p class="text-muted">Scheduled Plex Butler requests for HELIOS and VENUS, with Discord reports for both servers.</p>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="card feature-card h-100">
-                        <div class="feature-icon"><i class="bi bi-broadcast"></i></div>
-                        <h5>Matter Server</h5>
-                        <p class="text-muted">Connects Home Assistant to Matter devices using host networking for discovery.</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Midnight Section -->
-    <section id="midnight" class="midnight-section">
-        <div class="container">
-            <div class="row align-items-center">
-                <div class="col-lg-6 mb-4 mb-lg-0">
-                    <span class="midnight-badge mb-3 d-inline-block">Original LUMINAL deployment</span>
-                    <h2 class="mb-3">Midnight Media Assistant</h2>
-                    <p class="text-muted mb-4">
-                        LUMINAL originally hosted Midnight in Open WebUI with local inference, document retrieval, and media tools.
-                        The successor runs in <a href="https://github.com/pjmarz/pplexers">Peter's Plexers</a>.
-                    </p>
-
-                    <h6 class="text-uppercase mb-3" style="color: var(--text-muted); font-size: 0.75rem;">Integrated
-                        Tools</h6>
-                    <div class="mb-4">
-                        <span class="tool-pill">🎬 Plex</span>
-                        <span class="tool-pill">📥 Radarr</span>
-                        <span class="tool-pill">📺 Sonarr</span>
-                        <span class="tool-pill">📊 Tautulli</span>
-                        <span class="tool-pill">💬 Bazarr</span>
-                        <span class="tool-pill">⬇️ SABnzbd</span>
-                        <span class="tool-pill">🎯 Seerr</span>
-                    </div>
-
-                    <h6 class="text-uppercase mb-3" style="color: var(--text-muted); font-size: 0.75rem;">Key
-                        Capabilities</h6>
-                    <ul class="list-unstyled">
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Real-time library queries
-                            with accurate dates</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Anti-hallucination prompt
-                            engineering</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Episode synopses and
-                            detailed metadata</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Actor/director search
-                            across library</li>
-                    </ul>
-                </div>
-                <div class="col-lg-6">
-                    <!-- Marz Cluster Box -->
-                    <div class="cluster-box">
-                        <div class="cluster-title">Original Proxmox layout: <strong>Marz</strong></div>
-
-                        <div class="hosts-row">
-                            <!-- glados Host -->
-                            <div class="host-box">
-                                <div class="host-title">Host: <strong>glados</strong></div>
-                                <div class="vm-box-compact purple">
-                                    <div class="vm-name">dev</div>
-                                    <div class="vm-path">/root/LUMINAL/</div>
-                                    <div class="vm-content">
-                                        <strong>OpenWebUI</strong> + <strong>Midnight</strong>
-                                        <div style="margin-top: 0.3rem; font-size: 0.65rem;">
-                                            → gemma4:e4b<br>
-                                            → 7 Python tools<br>
-                                            → RAG Knowledge
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Connector between VMs -->
-                            <div class="vm-connector">
-                                <div class="v-line"></div>
-                                <span class="v-label">← HTTP APIs →</span>
-                                <div class="v-line"></div>
-                            </div>
-
-                            <!-- virgil Host -->
-                            <div class="host-box">
-                                <div class="host-title">Host: <strong>virgil</strong></div>
-                                <div class="vm-box-compact amber">
-                                    <div class="vm-name">docker</div>
-                                    <div class="vm-path">/root/HELIOS/</div>
-                                    <div class="services-compact">
-                                        <span class="service-tag">Plex</span>
-                                        <span class="service-tag">Radarr</span>
-                                        <span class="service-tag">Sonarr</span>
-                                        <span class="service-tag">Tautulli</span>
-                                        <span class="service-tag">Bazarr</span>
-                                        <span class="service-tag">SABnzbd</span>
-                                        <span class="service-tag">Seerr</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Components Section -->
-    <section id="components" class="section-dark">
-        <div class="container">
-            <h2 class="text-center">Original AI Stack Components</h2>
-            <div class="row g-4">
-                <div class="col-md-6">
-                    <div class="card h-100">
-                        <div class="card-body p-4">
-                            <h5 class="mb-4">🤖 AI Services</h5>
-                            <div class="d-flex align-items-center mb-3">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/n8n.png"
-                                    class="component-icon me-3" alt="n8n">
-                                <div>
-                                    <strong>n8n</strong>
-                                    <small class="d-block text-muted">Workflow Automation</small>
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center mb-3">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/open-webui.png"
-                                    class="component-icon me-3" alt="OpenWebUI">
-                                <div>
-                                    <strong>OpenWebUI</strong>
-                                    <small class="d-block text-muted">AI Chat Interface with RAG</small>
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/ollama.png"
-                                    class="component-icon me-3" alt="Ollama">
-                                <div>
-                                    <strong>Ollama</strong>
-                                    <small class="d-block text-muted">Local LLM Inference</small>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card h-100">
-                        <div class="card-body p-4">
-                            <h5 class="mb-4">🔧 Infrastructure</h5>
-                            <div class="d-flex align-items-center mb-3">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/qdrant.png"
-                                    class="component-icon me-3" alt="Qdrant">
-                                <div>
-                                    <strong>Qdrant</strong>
-                                    <small class="d-block text-muted">Vector Database</small>
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center mb-3">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/searxng.png"
-                                    class="component-icon me-3" alt="SearXNG">
-                                <div>
-                                    <strong>SearXNG</strong>
-                                    <small class="d-block text-muted">Web Search (RAG)</small>
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center mb-3">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/docker.png"
-                                    class="component-icon me-3" alt="Docker">
-                                <div>
-                                    <strong>Docker</strong>
-                                    <small class="d-block text-muted">Container Orchestration</small>
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/nvidia.png"
-                                    class="component-icon me-3" alt="NVIDIA">
-                                <div>
-                                    <strong>NVIDIA GPU</strong>
-                                    <small class="d-block text-muted">GPU Acceleration</small>
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center mt-3">
-                                <img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/cloudflare.png"
-                                    class="component-icon me-3" alt="Cloudflare">
-                                <div>
-                                    <strong>Cloudflare Access</strong>
-                                    <small class="d-block text-muted">Zero Trust SSO</small>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- AI Models Section -->
-    <section id="models">
-        <div class="container">
-            <h2 class="text-center">Original Local Models</h2>
-            <div class="row g-4">
-                <div class="col-md-4">
-                    <div class="card model-card h-100">
-                        <i class="bi bi-lightning" style="font-size: 2.5rem; color: var(--accent-color);"></i>
-                        <h4 class="mt-3">llama3.1:8b</h4>
-                        <p class="model-size">4.9 GB</p>
-                        <p class="text-muted">Fast general-purpose model</p>
-                        <span class="model-badge">Fast Inference</span>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="card model-card h-100">
-                        <i class="bi bi-stars" style="font-size: 2.5rem; color: var(--midnight-color);"></i>
-                        <h4 class="mt-3">gemma4:e4b</h4>
-                        <p class="model-size">9.6 GB</p>
-                        <p class="text-muted">Frontier-level multimodal model</p>
-                        <span class="model-badge">Midnight Default</span>
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="card model-card h-100">
-                        <i class="bi bi-rocket-takeoff" style="font-size: 2.5rem; color: var(--secondary-color);"></i>
-                        <h4 class="mt-3">gpt-oss:20b</h4>
-                        <p class="model-size">~20 GB</p>
-                        <p class="text-muted">Maximum reasoning capability</p>
-                        <span class="model-badge">Advanced</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Example Deployment Section -->
-    <section id="deployment" class="section-dark">
-        <div class="container">
-            <h2 class="text-center">Original Service Endpoints</h2>
-            <p class="text-center text-muted mb-5">Ports used by the original AI deployment. Dev no longer serves the retired AI endpoints.</p>
-            <div class="row g-4">
-                <div class="col-md-6 col-lg-3">
-                    <div class="card h-100">
-                        <div class="card-body p-4">
-                            <h6>n8n Automation</h6>
-                            <span class="deployment-url">:5678</span>
-                            <p class="text-muted small mt-2 mb-0">Workflow automation</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <div class="card h-100">
-                        <div class="card-body p-4">
-                            <h6>OpenWebUI + Midnight</h6>
-                            <span class="deployment-url">:3000</span>
-                            <p class="text-muted small mt-2 mb-0">AI chat interface</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <div class="card h-100">
-                        <div class="card-body p-4">
-                            <h6>Qdrant</h6>
-                            <span class="deployment-url">:6333</span>
-                            <p class="text-muted small mt-2 mb-0">Vector database</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <div class="card h-100">
-                        <div class="card-body p-4">
-                            <h6>Ollama API</h6>
-                            <span class="deployment-url">:11434</span>
-                            <p class="text-muted small mt-2 mb-0">LLM inference API</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Screenshots & Demos Section -->
-    <section id="screenshots">
-        <div class="container">
-            <h2 class="text-center">Project Screenshots</h2>
-            <div class="row g-4">
-                <div class="col-md-6 col-lg-3">
-                    <div class="card screenshot-card h-100"
-                        onclick="openLightbox('./media/openwebui.png', 'OpenWebUI Midnight Chat Interface')">
-                        <img src="./media/openwebui.png" alt="OpenWebUI Midnight Chat">
-                        <div class="card-body text-center">
-                            <p class="mb-0">Original Midnight chat</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <div class="card screenshot-card h-100"
-                        onclick="openLightbox('./media/n8n.png', 'n8n Workflow Automation')">
-                        <img src="./media/n8n.png" alt="n8n Workflow">
-                        <div class="card-body text-center">
-                            <p class="mb-0">n8n Workflow Automation</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <div class="card screenshot-card h-100"
-                        onclick="openLightbox('./media/qdrant.png', 'Qdrant Vector Database')">
-                        <img src="./media/qdrant.png" alt="Qdrant Dashboard">
-                        <div class="card-body text-center">
-                            <p class="mb-0">Original Qdrant dashboard</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <div class="card screenshot-card h-100"
-                        onclick="openLightbox('./media/homeassistant.png', 'Home Assistant Integration')">
-                        <img src="./media/homeassistant.png" alt="Home Assistant">
-                        <div class="card-body text-center">
-                            <p class="mb-0">Home Assistant Integration</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Technical Skills Section -->
-    <section id="skills">
-        <div class="container">
-            <h2 class="text-center">Technical Skills Demonstrated</h2>
-            <div class="row g-4">
-                <div class="col-6 col-md-3">
-                    <div class="card skill-card h-100">
-                        <i class="bi bi-server skill-icon" style="color: var(--secondary-color);"></i>
-                        <h6>Infrastructure & DevOps</h6>
-                        <p class="small text-muted mb-0">Docker, GPU passthrough, orchestration</p>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="card skill-card h-100">
-                        <i class="bi bi-lightbulb skill-icon" style="color: var(--midnight-color);"></i>
-                        <h6>AI & Prompt Engineering</h6>
-                        <p class="small text-muted mb-0">LLM tools, RAG, anti-hallucination</p>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="card skill-card h-100">
-                        <i class="bi bi-shield-lock skill-icon" style="color: var(--accent-color);"></i>
-                        <h6>Security & SSO</h6>
-                        <p class="small text-muted mb-0">Docker Secrets, Cloudflare Zero Trust</p>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="card skill-card h-100">
-                        <i class="bi bi-code-slash skill-icon" style="color: var(--secondary-color);"></i>
-                        <h6>Python Development</h6>
-                        <p class="small text-muted mb-0">API integration, tool building</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer>
-        <div class="container text-center">
-            <img src="./media/moon.apng" alt="Moon Logo" style="width: 300px; height: auto;">
-            <p class="mb-0">
-                <a href="https://github.com/pjmarz/LUMINAL" class="me-3"><i class="bi bi-github me-1"></i>GitHub</a>
-                <a href="https://github.com/pjmarz/LUMINAL#readme"><i class="bi bi-book me-1"></i>Documentation</a>
-            </p>
-        </div>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-    <!-- Lightbox Modal -->
-    <div class="lightbox" id="lightbox" onclick="closeLightbox()">
-        <span class="lightbox-close">&times;</span>
-        <img src="" alt="Screenshot" id="lightbox-img">
-        <p class="lightbox-caption" id="lightbox-caption"></p>
+<a class="skip" href="#main">Skip to content</a>
+<header id="top">
+  <a href="https://peterjamarino.com/" class="brand"><span aria-hidden="true"></span>PJMARZ</a>
+  <nav aria-label="Project">
+    <a href="#services">Services</a>
+    <a href="#workflows">Workflows</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#skills">Skills</a>
+    <a href="#history">History</a>
+  </nav>
+  <a class="repo" href="https://github.com/pjmarz/LUMINAL">GitHub <span aria-hidden="true">→</span></a>
+</header>
+<main id="main">
+  <div class="hero">
+    <div class="inner">
+      <p class="kicker">Home automation</p>
+      <h1>LUMINAL</h1>
+      <p class="lead">Four services connect my home devices, run nightly workflows and flag scheduled jobs that go quiet.</p>
+      <div class="actions">
+        <a class="primary" href="#workflows">Follow a workflow ↓</a>
+        <a href="https://github.com/pjmarz/LUMINAL#readme">Read the guide</a>
+      </div>
     </div>
-
-    <script>
-        function openLightbox(src, caption) {
-            const lightbox = document.getElementById('lightbox');
-            const img = document.getElementById('lightbox-img');
-            const captionEl = document.getElementById('lightbox-caption');
-
-            img.src = src;
-            captionEl.textContent = caption;
-            lightbox.classList.add('active');
-            document.body.style.overflow = 'hidden';
-        }
-
-        function closeLightbox() {
-            const lightbox = document.getElementById('lightbox');
-            lightbox.classList.remove('active');
-            document.body.style.overflow = '';
-        }
-
-        // Close on Escape key
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') {
-                closeLightbox();
-            }
-        });
-    </script>
+  </div>
+  <section id="services" aria-labelledby="stack">
+    <p class="kicker">Current services</p>
+    <h2 id="stack">What runs today</h2>
+    <ul class="cards">
+      <li>
+        <h3><a href="https://www.home-assistant.io/"><img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/home-assistant.png" width="28" height="28" alt="" referrerpolicy="no-referrer">Home Assistant</a></h3>
+        <p>Brings devices, voice commands and household routines together.</p>
+      </li>
+      <li>
+        <h3><a href="https://github.com/matter-js/matterjs-server"><img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/matter-light.png" width="28" height="28" alt="" referrerpolicy="no-referrer">Matter Server</a></h3>
+        <p>Connects compatible devices to Home Assistant over the local network.</p>
+      </li>
+      <li>
+        <h3><a href="https://n8n.io/"><img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/n8n.png" width="28" height="28" alt="" referrerpolicy="no-referrer">n8n</a></h3>
+        <p>Runs scheduled workflows and reports execution failures.</p>
+      </li>
+      <li>
+        <h3><a href="https://healthchecks.io/docs/self_hosted/"><img src="https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/healthchecks-light.png" width="28" height="28" alt="" referrerpolicy="no-referrer">Healthchecks</a></h3>
+        <p>Watches for completion signals and alerts when a job misses its deadline.</p>
+      </li>
+    </ul>
+  </section>
+  <section id="workflows" aria-labelledby="flow">
+    <p class="kicker">Workflow explorer</p>
+    <div class="row">
+      <h2 id="flow">Follow a routine</h2>
+      <div class="toggle row" role="group" aria-label="Choose a workflow" hidden>
+        <button type="button" aria-pressed="true">Device</button>
+        <button type="button" aria-pressed="false">Plex Butler</button>
+        <button type="button" aria-pressed="false">Missed job</button>
+      </div>
+    </div>
+    <div aria-live="polite">
+      <div class="route">
+        <h3>How a Matter light responds</h3>
+        <ol>
+          <li><b>01 / Command</b>A tap or a routine asks Home Assistant to turn on a paired light.</li>
+          <li><b>02 / Delivery</b>Home Assistant sends the command to Matter Server, which contacts the light locally.</li>
+          <li><b>03 / Feedback</b>The device reports its state so the dashboard can show whether the light is on.</li>
+        </ol>
+      </div>
+      <div class="route">
+        <h3>What the nightly Plex report means</h3>
+        <ol>
+          <li><b>01 / Schedule</b>n8n sends a maintenance request to each Plex server, HELIOS and VENUS.</li>
+          <li><b>02 / Report</b>One Discord message shows both responses. A separate workflow reports execution errors.</li>
+          <li><b>03 / Verification</b>An accepted request means Plex received it. Check each server for the completed maintenance run.</li>
+        </ol>
+      </div>
+      <div class="route">
+        <h3>How a silent failure becomes visible</h3>
+        <ol>
+          <li><b>01 / Schedule</b>Healthchecks expects a ping from a scheduled job within a defined window.</li>
+          <li><b>02 / Grace period</b>A late ping can still arrive while the job finishes. The grace period allows for that delay.</li>
+          <li><b>03 / Alert</b>If the window closes without a ping, Healthchecks sends an alert. Check the job log and the delivery path.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <section id="architecture" aria-labelledby="arch">
+    <p class="kicker">Architecture</p>
+    <h2 id="arch">One VM, two network paths</h2>
+    <p class="summary">A Proxmox virtual machine called Dev hosts one Docker Compose project. The network choice depends on how each service reaches the rest of the house.</p>
+    <div class="modules">
+      <div>
+        <h3>Device discovery <small>Host network</small></h3>
+        <dl>
+          <dt>Home Assistant</dt><dd>Sharing the VM’s network lets discovery messages reach the home network.</dd>
+          <dt>Matter Server</dt><dd>Home Assistant uses a local connection to control Matter devices. A dedicated volume preserves pairing data.</dd>
+        </dl>
+        <a href="https://github.com/pjmarz/LUMINAL/blob/main/docker-compose.yml">Inspect the Compose file →</a>
+      </div>
+      <div>
+        <h3>Scheduled work <small>Docker bridge</small></h3>
+        <dl>
+          <dt>n8n</dt><dd>Workflows live in persistent storage. The encryption key comes from a mounted secret file.</dd>
+          <dt>Healthchecks</dt><dd>A startup unit waits for the VM’s LAN address before the dashboard binds to it after a reboot.</dd>
+        </dl>
+        <a href="https://github.com/pjmarz/LUMINAL/blob/main/scripts/luminal-healthchecks.service">Inspect the startup unit →</a>
+      </div>
+    </div>
+  </section>
+  <section id="skills" aria-labelledby="engineering">
+    <p class="kicker">Technical skills</p>
+    <h2 id="engineering">Engineering behind LUMINAL</h2>
+    <div class="skills">
+      <div><h3>Device integration</h3><p>I check local discovery and saved pairings separately from voice control. A voice provider can fail while the device still works locally.</p><a href="https://github.com/pjmarz/LUMINAL#troubleshooting">Device checks →</a></div>
+      <div><h3>Workflow automation</h3><p>I combine both Plex responses into one nightly report and send execution errors through a separate workflow.</p><a href="#workflows" data-route="1">Trace the report →</a></div>
+      <div><h3>Service recovery</h3><p>I let systemd handle Healthchecks startup on Dev. It waits for the required address instead of guessing how long networking takes.</p><a href="https://github.com/pjmarz/LUMINAL#maintenance">Maintenance guide →</a></div>
+      <div><h3>Data protection</h3><p>The backup process stages a SQLite snapshot and verifies its integrity and schema before archiving it.</p><a href="https://github.com/pjmarz/LUMINAL#architecture">Storage and recovery →</a></div>
+    </div>
+    <details>
+      <summary>Which files manage the stack?</summary>
+      <p>The <a href="https://github.com/pjmarz/LUMINAL/blob/main/docker-compose.yml">Compose file</a> defines the services. The <a href="https://github.com/pjmarz/LUMINAL/blob/main/scripts/docker-rebuild.sh">rebuild helper</a> previews changes with <code>--dry-run</code>. Dev uses a separate protected updater for individual services.</p>
+    </details>
+    <details>
+      <summary>How do I investigate a missed check?</summary>
+      <p>Compare the job’s last successful run with the last ping. If the job finished, check ping delivery before rerunning work that might send a second message or repeat an action.</p>
+    </details>
+  </section>
+  <section id="history" aria-labelledby="past">
+    <p class="kicker">Project history · December 2026</p>
+    <h2 id="past">Where Midnight went</h2>
+    <div class="history">
+      <p>Midnight began as a media assistant for <a href="https://github.com/pjmarz/HELIOS">HELIOS</a>. When it moved to a separate project, I retired Open WebUI, Ollama, Qdrant, SearXNG and the model setup jobs from LUMINAL.</p>
+      <p>The original <a href="https://github.com/pjmarz/LUMINAL/blob/main/midnight/build_tools.py">tool builder</a> and <a href="https://github.com/pjmarz/LUMINAL/blob/main/midnight/_selftest.py">self-tests</a> document that earlier design.</p>
+    </div>
+  </section>
+</main>
+<div class="signature-art" hidden>
+  <img data-src="media/LUMINAL.apng" alt="LUMINAL" hidden>
+  <canvas role="img" aria-label="LUMINAL" hidden></canvas>
+</div>
+<footer><a href="https://peterjamarino.com/">Peter Marino</a><a href="https://github.com/pjmarz/LUMINAL/blob/main/CHANGELOG.md">Changelog</a><a href="#top">Back to top ↑</a></footer>
+<script>
+  const chooser = document.querySelector('.toggle');
+  const buttons = chooser.querySelectorAll('button');
+  const routes = document.querySelectorAll('.route');
+  function showRoute(index) {
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    routes.forEach((route, i) => { route.hidden = i !== index; });
+  }
+  buttons.forEach((button, i) => button.addEventListener('click', () => showRoute(i)));
+  document.querySelectorAll('[data-route]').forEach(link => {
+    link.addEventListener('click', () => showRoute(Number(link.dataset.route)));
+  });
+  showRoute(0);
+  chooser.hidden = false;
+</script>
+<script>
+  // Keep the original animation off the network until its footer is visible.
+  const signature = document.querySelector('.signature-art');
+  const logo = signature.querySelector('img');
+  const still = signature.querySelector('canvas');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  function setMotion(play) {
+    logo.hidden = !play;
+    still.hidden = play;
+  }
+  logo.onload = () => {
+    still.width = logo.naturalWidth;
+    still.height = logo.naturalHeight;
+    still.getContext('2d').drawImage(logo, 0, 0);
+    setMotion(!reduced.matches);
+    reduced.addEventListener('change', () => setMotion(!reduced.matches));
+  };
+  logo.onerror = () => { signature.hidden = true; };
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    logo.src = logo.dataset.src;
+  });
+  signature.hidden = false;
+  observer.observe(signature);
+</script>
 </body>
-
 </html>
