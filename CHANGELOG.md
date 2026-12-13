@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Dec 13.** Redesigned the [README](README.md) and [project tour](https://pjmarz.github.io/LUMINAL/) around the four active services and their workflows.
+- **Dec 9–12.** Healthchecks waits for the LAN address before binding its port. Rebuilds check which service manages startup before proceeding.
+- **Sep–Oct.** Added retries for transient registry failures, strengthened rebuild recovery and corrected the managed networks.
+
 - Moved Bilbo's Assist conversation agent to OpenAI. Bilbo uses GPT-6 Luna with reasoning effort set to None.
 - Updated the Dev deployment to Home Assistant 2026.12.0 and n8n 3.4.4. Matter Server is on 1.6.1. Dev's local Compose override pins the three images, and application state lives in external Docker volumes.
 - The nightly Plex Butler workflow reports the HELIOS and VENUS responses together in Discord. A separate workflow sends execution failure alerts.
