@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added Healthchecks 5.0.3 to LUMINAL on Dev with external SQLite-backed storage and private HTTPS via Tailscale Serve.
+
 ### Removed
 
-- Retired Dev's Open WebUI, Ollama, Qdrant, and SearXNG services and four Ollama model jobs after the Midnight move to [Peter's Plexers](https://github.com/pjmarz/pplexers). Home Assistant, Matter, and n8n remain the deployed stack.
+- Retired the Paperless-ngx trial, its Valkey broker, and the OneDrive inbox import job. Dev retains the Paperless volumes for recovery.
+- Retired Dev's Open WebUI, Ollama, Qdrant, and SearXNG services and four Ollama model jobs after the Midnight move to [Peter's Plexers](https://github.com/pjmarz/pplexers). Home Assistant, Matter, and n8n stayed in service.
 
 ### Changed
 
